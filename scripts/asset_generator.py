@@ -12,10 +12,12 @@ from scripts.models import (
     CATPPUCCIN_GREEN,
     CATPPUCCIN_MAUVE,
     CATPPUCCIN_PEACH,
+    CATPPUCCIN_PINK,
     CATPPUCCIN_TEAL,
     CATPPUCCIN_TEXT,
     CATPPUCCIN_YELLOW,
     ExperienceEntrySpec,
+    ExperienceRoleSpec,
     LogoSpec,
     TitleSpec,
     ToolkitCategorySpec,
@@ -126,11 +128,11 @@ DEFAULT_TITLE_SPECS: Final[tuple[TitleSpec, ...]] = (
     ),
     TitleSpec(
         name="title_graphs",
-        text="✦ Aesthetic Data Vis. & Graphics",
+        text="✦ Data Visualisation & UI",
         font_size=22,
         font_weight=600,
         color_hex=CATPPUCCIN_MAUVE,
-        width=800,
+        width=450,
         height=35,
     ),
 )
@@ -162,7 +164,7 @@ _OVERLEAF_BADGE: Final[BadgeSpec] = BadgeSpec(
 )
 _PYMOL_BADGE: Final[BadgeSpec] = BadgeSpec(
     name="PyMOL",
-    stroke_color=CATPPUCCIN_BLUE,
+    stroke_color=CATPPUCCIN_PINK,
     logo_slug="moleculer",
 )
 _INKSCAPE_BADGE: Final[BadgeSpec] = BadgeSpec(
@@ -204,18 +206,16 @@ DEFAULT_BADGE_SPECS: Final[tuple[BadgeSpec, ...]] = (
 
 DEFAULT_TOOLKIT_CATEGORIES: Final[tuple[ToolkitCategorySpec, ...]] = (
     ToolkitCategorySpec(
-        title="Programming & Ecosystem",
         badges=(
             _OBSIDIAN_BADGE,
             _ANTIGRAVITY_BADGE,
             _VSCODE_BADGE,
             _GOOGLE_COLAB_BADGE,
-            _OVERLEAF_BADGE,
         ),
     ),
     ToolkitCategorySpec(
-        title="Design & Visualisation",
         badges=(
+            _OVERLEAF_BADGE,
             _PYMOL_BADGE,
             _INKSCAPE_BADGE,
             _BLENDER_BADGE,
@@ -251,10 +251,16 @@ DEFAULT_LOGO_SPECS: Final[tuple[LogoSpec, ...]] = (
 DEFAULT_EXPERIENCE_SPECS: Final[tuple[ExperienceEntrySpec, ...]] = (
     ExperienceEntrySpec(
         institution="Isomorphic Labs",
-        role="Research Investigator",
-        department="Exploratory Sciences",
+        role="Senior Research Investigator",
+        department="Discovery",
         logo_stem="iso_logo",
         is_current=True,
+        previous_roles=(
+            ExperienceRoleSpec(
+                role="Research Investigator",
+                department="Exploratory Sciences",
+            ),
+        ),
     ),
     ExperienceEntrySpec(
         institution="AstraZeneca",
@@ -393,8 +399,10 @@ def _fetch_poppins_font_urls(
     timeout_seconds: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
 ) -> dict[int, str]:
     """Fetches subsetted Poppins truetype base64 URLs for all timeline text."""
-    combined_glyphs = "CURRENT · " + " ".join(
-        f"{entry.institution} {entry.role} {entry.department}" for entry in entries
+    combined_glyphs = "· " + " ".join(
+        f"{entry.institution} "
+        + " ".join(f"{role.role} {role.department}" for role in entry.all_roles)
+        for entry in entries
     )
     encoded_lines = urllib.parse.quote_plus(combined_glyphs)
     font_urls: dict[int, str] = {}
@@ -452,7 +460,8 @@ def _fetch_toolkit_poppins_font_url(
     """Fetches a subsetted Poppins 600 truetype data URL for toolkit headers and pills."""
     glyph_parts: list[str] = []
     for category in categories:
-        glyph_parts.append(category.title)
+        if category.title is not None:
+            glyph_parts.append(category.title)
         for badge in category.badges:
             glyph_parts.append(badge.name.upper())
     encoded_lines = urllib.parse.quote_plus(" ".join(glyph_parts))

@@ -50,9 +50,10 @@ _EMBEDDED_FONT_URL_PATTERN: Final[re.Pattern[str]] = re.compile(
 )
 
 _TIMELINE_WIDTH: Final[int] = 800
-_TIMELINE_HEIGHT: Final[int] = 315
 _TIMELINE_START_Y: Final[int] = 8
 _TIMELINE_ROW_STRIDE: Final[int] = 64
+_TIMELINE_EXTRA_ROLE_STRIDE: Final[int] = 28
+_TIMELINE_BOTTOM_PADDING: Final[int] = 15
 _TIMELINE_LOGO_X: Final[int] = 1
 _TIMELINE_LOGO_SIZE: Final[int] = 36
 _TIMELINE_LOGO_RADIUS: Final[int] = 8
@@ -62,23 +63,25 @@ _TIMELINE_SPINE_GAP: Final[int] = 5
 _TIMELINE_TEXT_X: Final[int] = 52
 _TIMELINE_INSTITUTION_Y_OFFSET: Final[int] = 14
 _TIMELINE_ROLE_Y_OFFSET: Final[int] = 33
-_CURRENT_PILL_X: Final[int] = 194
-_CURRENT_PILL_Y_OFFSET: Final[int] = 0
-_CURRENT_PILL_WIDTH: Final[int] = 66
-_CURRENT_PILL_HEIGHT: Final[int] = 17
-_CURRENT_PILL_RADIUS: Final[int] = 5
-_CURRENT_PILL_TEXT_X: Final[int] = 227
-_CURRENT_PILL_TEXT_Y_OFFSET: Final[int] = 12
+_TIMELINE_SUBLADDER_X: Final[int] = 57
+_TIMELINE_SUBLADDER_TEXT_X: Final[int] = 70
+_TIMELINE_SUBROLE_START_Y_OFFSET: Final[int] = 35
+_TIMELINE_SUBROLE_STRIDE: Final[int] = 26
+_TIMELINE_SUBROLE_DOT_Y_ADJUST: Final[float] = 4.5
+_TIMELINE_SUBROLE_ACTIVE_DOT_RADIUS: Final[float] = 3.2
+_TIMELINE_SUBROLE_PRIOR_DOT_RADIUS: Final[float] = 3.0
+_TIMELINE_SUBROLE_LINE_GAP: Final[float] = 2.5
 _FONT_STACK: Final[str] = (
     "'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
 )
 
 _TOOLKIT_WIDTH: Final[int] = 800
-_TOOLKIT_HEIGHT: Final[int] = 154
 _TOOLKIT_START_X: Final[int] = 1
-_TOOLKIT_FIRST_HEADER_Y: Final[int] = 18
-_TOOLKIT_FIRST_PILL_Y: Final[int] = 34
-_TOOLKIT_CATEGORY_STRIDE: Final[int] = 80
+_TOOLKIT_UNTITLED_TOP_PADDING: Final[int] = 4
+_TOOLKIT_BOTTOM_PADDING: Final[int] = 4
+_TOOLKIT_HEADER_OFFSET: Final[int] = 18
+_TOOLKIT_HEADER_TO_PILL_GAP: Final[int] = 16
+_TOOLKIT_TITLED_CATEGORY_GAP: Final[int] = 18
 _TOOLKIT_PILL_HEIGHT: Final[int] = 28
 _TOOLKIT_PILL_RADIUS: Final[int] = 6
 _TOOLKIT_PILL_GAP: Final[int] = 10
@@ -390,13 +393,40 @@ def _build_timeline_style_block(font_urls: Mapping[int, str] | None) -> str:
     return f"  <style>\n{joined_rules}\n  </style>\n"
 
 
-def _build_timeline_defs(entries: Sequence[ExperienceEntrySpec]) -> str:
+def _compute_timeline_layout(
+    entries: Sequence[ExperienceEntrySpec],
+) -> tuple[list[int], int]:
+    """Computes each entry's logo top `y` coordinate and total SVG height."""
+    entry_ys: list[int] = []
+    current_y = _TIMELINE_START_Y
+    for entry in entries:
+        entry_ys.append(current_y)
+        extra_roles = len(entry.previous_roles)
+        current_y += _TIMELINE_ROW_STRIDE + extra_roles * _TIMELINE_EXTRA_ROLE_STRIDE
+
+    last_entry = entries[-1]
+    last_y = entry_ys[-1]
+    if last_entry.previous_roles:
+        last_role_y = (
+            last_y
+            + _TIMELINE_SUBROLE_START_Y_OFFSET
+            + len(last_entry.previous_roles) * _TIMELINE_SUBROLE_STRIDE
+        )
+        content_bottom = max(last_y + _TIMELINE_LOGO_SIZE, last_role_y + 4)
+    else:
+        content_bottom = last_y + _TIMELINE_LOGO_SIZE
+
+    return entry_ys, content_bottom + _TIMELINE_BOTTOM_PADDING
+
+
+def _build_timeline_defs(
+    entries: Sequence[ExperienceEntrySpec], entry_ys: Sequence[int]
+) -> str:
     """Builds `<defs>` with rounded `<clipPath>` elements for full-bleed logos."""
     clip_paths: list[str] = []
-    for index, entry in enumerate(entries):
+    for entry, logo_y in zip(entries, entry_ys, strict=True):
         if entry.normalized_background_color is not None:
             continue
-        logo_y = _TIMELINE_START_Y + index * _TIMELINE_ROW_STRIDE
         clip_paths.append(
             f'    <clipPath id="clip-{entry.logo_stem}">\n'
             f'      <rect x="{_TIMELINE_LOGO_X}" y="{logo_y}" '
@@ -410,12 +440,12 @@ def _build_timeline_defs(entries: Sequence[ExperienceEntrySpec]) -> str:
     return f"  <defs>\n{joined}\n  </defs>\n"
 
 
-def _build_timeline_connector_lines(entry_count: int) -> str:
+def _build_timeline_connector_lines(entry_ys: Sequence[int]) -> str:
     """Builds vertical connector spine lines between consecutive timeline logos."""
     lines: list[str] = []
-    for index in range(entry_count - 1):
-        logo_y = _TIMELINE_START_Y + index * _TIMELINE_ROW_STRIDE
-        next_logo_y = _TIMELINE_START_Y + (index + 1) * _TIMELINE_ROW_STRIDE
+    for index in range(len(entry_ys) - 1):
+        logo_y = entry_ys[index]
+        next_logo_y = entry_ys[index + 1]
         y1 = logo_y + _TIMELINE_LOGO_SIZE + _TIMELINE_SPINE_GAP
         y2 = next_logo_y - _TIMELINE_SPINE_GAP
         lines.append(
@@ -456,14 +486,26 @@ def _build_timeline_logo_element(
     )
 
 
-def _build_timeline_text_elements(entry: ExperienceEntrySpec, logo_y: int) -> str:
-    """Builds the institution heading, optional CURRENT pill, and role subtitle."""
-    escaped_institution = html.escape(entry.institution)
-    escaped_role = html.escape(entry.role)
-    escaped_department = html.escape(entry.department)
+def _format_role_text_element(
+    x: int, y: int, role: str, department: str
+) -> str:
+    """Builds a single Catppuccin-styled `<text>` element for a role and department."""
+    escaped_role = html.escape(role)
+    escaped_department = html.escape(department)
+    return (
+        f'  <text x="{x}" y="{y}" '
+        f'font-family="{_FONT_STACK}" font-size="13.5">'
+        f'<tspan font-weight="500" fill="{CATPPUCCIN_BLUE}">{escaped_role}</tspan>'
+        f'<tspan fill="{CATPPUCCIN_OVERLAY0}"> · </tspan>'
+        f'<tspan font-weight="400" font-style="italic" fill="{CATPPUCCIN_SUBTEXT0}">'
+        f"{escaped_department}</tspan></text>"
+    )
 
+
+def _build_timeline_text_elements(entry: ExperienceEntrySpec, logo_y: int) -> str:
+    """Builds the institution heading and role(s) markup."""
+    escaped_institution = html.escape(entry.institution)
     inst_y = logo_y + _TIMELINE_INSTITUTION_Y_OFFSET
-    role_y = logo_y + _TIMELINE_ROLE_Y_OFFSET
 
     elements: list[str] = [
         f'  <text x="{_TIMELINE_TEXT_X}" y="{inst_y}" '
@@ -471,30 +513,59 @@ def _build_timeline_text_elements(entry: ExperienceEntrySpec, logo_y: int) -> st
         f'fill="{PURE_WHITE}">{escaped_institution}</text>'
     ]
 
-    if entry.is_current:
-        pill_y = logo_y + _CURRENT_PILL_Y_OFFSET
-        pill_text_y = logo_y + _CURRENT_PILL_TEXT_Y_OFFSET
+    roles = entry.all_roles
+    if len(roles) == 1:
+        role_y = logo_y + _TIMELINE_ROLE_Y_OFFSET
         elements.append(
-            f'  <rect x="{_CURRENT_PILL_X}" y="{pill_y}" '
-            f'width="{_CURRENT_PILL_WIDTH}" height="{_CURRENT_PILL_HEIGHT}" '
-            f'rx="{_CURRENT_PILL_RADIUS}" ry="{_CURRENT_PILL_RADIUS}" '
-            f'fill="#{CATPPUCCIN_BASE}" stroke="{CATPPUCCIN_GREEN}" stroke-width="1"/>'
+            _format_role_text_element(
+                _TIMELINE_TEXT_X, role_y, roles[0].role, roles[0].department
+            )
         )
+        return "\n".join(elements)
+
+    # Multi-role progression sub-ladder indented beneath the institution heading.
+    active_dot_color = CATPPUCCIN_GREEN if entry.is_current else CATPPUCCIN_BLUE
+    role_ys = [
+        logo_y + _TIMELINE_SUBROLE_START_Y_OFFSET + idx * _TIMELINE_SUBROLE_STRIDE
+        for idx in range(len(roles))
+    ]
+    dot_cys = [round(ry - _TIMELINE_SUBROLE_DOT_Y_ADJUST, 1) for ry in role_ys]
+
+    for idx in range(len(roles) - 1):
+        upper_r = (
+            _TIMELINE_SUBROLE_ACTIVE_DOT_RADIUS
+            if idx == 0
+            else _TIMELINE_SUBROLE_PRIOR_DOT_RADIUS
+        )
+        lower_r = _TIMELINE_SUBROLE_PRIOR_DOT_RADIUS
+        line_y1 = round(dot_cys[idx] + upper_r + _TIMELINE_SUBROLE_LINE_GAP, 1)
+        line_y2 = round(dot_cys[idx + 1] - lower_r - _TIMELINE_SUBROLE_LINE_GAP, 1)
         elements.append(
-            f'  <text x="{_CURRENT_PILL_TEXT_X}" y="{pill_text_y}" '
-            f'text-anchor="middle" font-family="\'Poppins\', sans-serif" '
-            f'font-weight="600" font-size="9.5" letter-spacing="0.8" '
-            f'fill="{CATPPUCCIN_GREEN}">CURRENT</text>'
+            f'  <line x1="{_TIMELINE_SUBLADDER_X}" y1="{line_y1:g}" '
+            f'x2="{_TIMELINE_SUBLADDER_X}" y2="{line_y2:g}" '
+            f'stroke="{CATPPUCCIN_SURFACE1}" stroke-width="1.5" stroke-linecap="round"/>'
         )
 
-    elements.append(
-        f'  <text x="{_TIMELINE_TEXT_X}" y="{role_y}" '
-        f'font-family="{_FONT_STACK}" font-size="13.5">'
-        f'<tspan font-weight="500" fill="{CATPPUCCIN_BLUE}">{escaped_role}</tspan>'
-        f'<tspan fill="{CATPPUCCIN_OVERLAY0}"> · </tspan>'
-        f'<tspan font-weight="400" font-style="italic" fill="{CATPPUCCIN_SUBTEXT0}">'
-        f"{escaped_department}</tspan></text>"
-    )
+    for idx, (role_spec, role_y, dot_cy) in enumerate(
+        zip(roles, role_ys, dot_cys, strict=True)
+    ):
+        if idx == 0:
+            elements.append(
+                f'  <circle cx="{_TIMELINE_SUBLADDER_X}" cy="{dot_cy:g}" '
+                f'r="{_TIMELINE_SUBROLE_ACTIVE_DOT_RADIUS:g}" fill="{active_dot_color}"/>'
+            )
+        else:
+            elements.append(
+                f'  <circle cx="{_TIMELINE_SUBLADDER_X}" cy="{dot_cy:g}" '
+                f'r="{_TIMELINE_SUBROLE_PRIOR_DOT_RADIUS:g}" fill="none" '
+                f'stroke="{CATPPUCCIN_OVERLAY0}" stroke-width="1.6"/>'
+            )
+        elements.append(
+            _format_role_text_element(
+                _TIMELINE_SUBLADDER_TEXT_X, role_y, role_spec.role, role_spec.department
+            )
+        )
+
     return "\n".join(elements)
 
 
@@ -528,13 +599,13 @@ def build_experience_timeline_svg(
                 f"Missing base64 PNG data for logo_stem '{entry.logo_stem}'."
             )
 
+    entry_ys, total_height = _compute_timeline_layout(entries)
     style_block = _build_timeline_style_block(font_urls)
-    defs_block = _build_timeline_defs(entries)
-    connector_lines = _build_timeline_connector_lines(len(entries))
+    defs_block = _build_timeline_defs(entries, entry_ys)
+    connector_lines = _build_timeline_connector_lines(entry_ys)
 
     row_blocks: list[str] = []
-    for index, entry in enumerate(entries):
-        logo_y = _TIMELINE_START_Y + index * _TIMELINE_ROW_STRIDE
+    for entry, logo_y in zip(entries, entry_ys, strict=True):
         png_b64 = logo_base64_map[entry.logo_stem].strip()
         logo_markup = _build_timeline_logo_element(entry, logo_y, png_b64)
         text_markup = _build_timeline_text_elements(entry, logo_y)
@@ -543,8 +614,8 @@ def build_experience_timeline_svg(
     joined_rows = "\n".join(row_blocks)
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" '
-        f'viewBox="0 0 {_TIMELINE_WIDTH} {_TIMELINE_HEIGHT}" '
-        f'width="{_TIMELINE_WIDTH}" height="{_TIMELINE_HEIGHT}" '
+        f'viewBox="0 0 {_TIMELINE_WIDTH} {total_height}" '
+        f'width="{_TIMELINE_WIDTH}" height="{total_height}" '
         f'style="background-color: #00000000;">\n'
         f"{style_block}"
         f"{defs_block}"
@@ -639,16 +710,26 @@ def build_technical_toolkit_svg(
     style_block = _build_timeline_style_block(font_urls)
 
     category_blocks: list[str] = []
+    current_y = 0
     for index, category in enumerate(categories):
-        header_y = _TOOLKIT_FIRST_HEADER_Y + index * _TOOLKIT_CATEGORY_STRIDE
-        pill_y = _TOOLKIT_FIRST_PILL_Y + index * _TOOLKIT_CATEGORY_STRIDE
-        escaped_title = html.escape(category.title)
-
-        elements: list[str] = [
-            f'  <text x="{_TOOLKIT_START_X}" y="{header_y}" '
-            f'font-family="{_FONT_STACK}" font-weight="600" font-size="15.5" '
-            f'fill="{PURE_WHITE}">{escaped_title}</text>'
-        ]
+        elements: list[str] = []
+        if category.title is not None:
+            if index > 0:
+                current_y += _TOOLKIT_TITLED_CATEGORY_GAP
+            header_y = current_y + _TOOLKIT_HEADER_OFFSET
+            pill_y = header_y + _TOOLKIT_HEADER_TO_PILL_GAP
+            escaped_title = html.escape(category.title)
+            elements.append(
+                f'  <text x="{_TOOLKIT_START_X}" y="{header_y}" '
+                f'font-family="{_FONT_STACK}" font-weight="600" font-size="15.5" '
+                f'fill="{PURE_WHITE}">{escaped_title}</text>'
+            )
+        else:
+            pill_y = (
+                _TOOLKIT_UNTITLED_TOP_PADDING
+                if index == 0
+                else current_y + _TOOLKIT_PILL_GAP
+            )
 
         current_x: float = float(_TOOLKIT_START_X)
         for badge in category.badges:
@@ -659,13 +740,15 @@ def build_technical_toolkit_svg(
             elements.append(pill_markup)
             current_x = round(current_x + pill_width + _TOOLKIT_PILL_GAP, 1)
 
+        current_y = pill_y + _TOOLKIT_PILL_HEIGHT
         category_blocks.append("\n".join(elements))
 
+    total_height = current_y + _TOOLKIT_BOTTOM_PADDING
     joined_categories = "\n".join(category_blocks)
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" '
-        f'viewBox="0 0 {_TOOLKIT_WIDTH} {_TOOLKIT_HEIGHT}" '
-        f'width="{_TOOLKIT_WIDTH}" height="{_TOOLKIT_HEIGHT}" '
+        f'viewBox="0 0 {_TOOLKIT_WIDTH} {total_height}" '
+        f'width="{_TOOLKIT_WIDTH}" height="{total_height}" '
         f'style="background-color: #00000000;">\n'
         f"{style_block}"
         f"{joined_categories}\n"

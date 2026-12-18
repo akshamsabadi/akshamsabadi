@@ -209,23 +209,24 @@ class BadgeSpec:
 
 @dataclass(frozen=True)
 class ToolkitCategorySpec:
-    """Specification for a category row in the unified technical toolkit SVG.
+    """Specification for a badge row (optionally titled) in the technical toolkit SVG.
 
     Attributes:
-        title: Category heading (e.g. 'Programming & Ecosystem').
-        badges: Non-empty tuple of `BadgeSpec` items displayed in the category row.
+        badges: Non-empty tuple of `BadgeSpec` items displayed in the row.
+        title: Optional category heading (e.g. 'Programming & Ecosystem'). When
+            `None`, badges are rendered without a category subheading.
     """
 
-    title: str
     badges: tuple[BadgeSpec, ...]
+    title: str | None = None
 
     def __post_init__(self) -> None:
-        """Validates toolkit category title and badge tuple.
+        """Validates toolkit category title (when provided) and badge tuple.
 
         Raises:
-            ValueError: If `title` is blank or `badges` is empty.
+            ValueError: If `title` is blank when set, or `badges` is empty.
         """
-        if not self.title.strip():
+        if self.title is not None and not self.title.strip():
             raise ValueError("ToolkitCategorySpec.title must not be empty.")
         if not self.badges:
             raise ValueError("ToolkitCategorySpec.badges must not be empty.")
@@ -282,16 +283,43 @@ class LogoSpec:
 
 
 @dataclass(frozen=True)
+class ExperienceRoleSpec:
+    """Specification for a single role and department within an institution.
+
+    Attributes:
+        role: Job title or academic role.
+        department: Division, department, or research area.
+    """
+
+    role: str
+    department: str
+
+    def __post_init__(self) -> None:
+        """Validates that role and department are non-empty strings.
+
+        Raises:
+            ValueError: If `role` or `department` is blank.
+        """
+        if not self.role.strip():
+            raise ValueError("ExperienceRoleSpec.role must not be empty.")
+        if not self.department.strip():
+            raise ValueError("ExperienceRoleSpec.department must not be empty.")
+
+
+@dataclass(frozen=True)
 class ExperienceEntrySpec:
-    """Specification for a single row in the experience timeline SVG.
+    """Specification for an institution entry in the experience timeline SVG.
 
     Attributes:
         institution: Organization or university name.
-        role: Job title or academic role.
-        department: Division, department, or research area.
+        role: Current or primary job title or academic role.
+        department: Division, department, or research area for the primary role.
         logo_stem: Stem name of the logo SVG in `assets/logos/` (e.g. 'iso_logo').
         background_color: Optional solid background fill hex for inset logos.
-        is_current: Whether to render the 'CURRENT' pill badge beside the institution.
+        is_current: Whether this is the current institution (highlights the active
+            role dot in Catppuccin Green).
+        previous_roles: Optional ordered tuple of prior roles held at the same
+            institution, rendered as a nested progression ladder below `role`.
     """
 
     institution: str
@@ -300,6 +328,7 @@ class ExperienceEntrySpec:
     logo_stem: str
     background_color: str | None = None
     is_current: bool = False
+    previous_roles: tuple[ExperienceRoleSpec, ...] = ()
 
     def __post_init__(self) -> None:
         """Validates experience entry fields upon initialization.
@@ -318,6 +347,14 @@ class ExperienceEntrySpec:
             raise ValueError("ExperienceEntrySpec.logo_stem must not be empty.")
         if self.background_color is not None:
             _strip_hex_prefix(self.background_color)
+
+    @property
+    def all_roles(self) -> tuple[ExperienceRoleSpec, ...]:
+        """Returns the primary role followed by any prior roles at this institution."""
+        return (
+            ExperienceRoleSpec(role=self.role, department=self.department),
+            *self.previous_roles,
+        )
 
     @property
     def logo_filename(self) -> str:

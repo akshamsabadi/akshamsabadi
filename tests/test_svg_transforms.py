@@ -8,7 +8,9 @@ from scripts.models import (
     BadgeSpec,
     CATPPUCCIN_BLUE,
     CATPPUCCIN_MAUVE,
+    CATPPUCCIN_PINK,
     ExperienceEntrySpec,
+    ExperienceRoleSpec,
     LogoSpec,
     ToolkitCategorySpec,
 )
@@ -204,10 +206,10 @@ class TestExtractorsAndExperienceTimelineSvg:
         with pytest.raises(ValueError, match="No embedded truetype font"):
             extract_font_url_from_typing_svg("<svg></svg>")
 
-    def test_build_experience_timeline_svg_renders_valid_xml_with_current_pill_and_spine(
+    def test_build_experience_timeline_svg_renders_valid_xml_with_spine_and_no_current_pill(
         self,
     ) -> None:
-        """Verifies timeline SVG structure, connector spine, CURRENT pill, and XML escaping."""
+        """Verifies timeline SVG structure, connector spine, XML escaping, and omits CURRENT pill."""
         entries = [
             ExperienceEntrySpec(
                 institution="Isomorphic Labs",
@@ -230,13 +232,82 @@ class TestExtractorsAndExperienceTimelineSvg:
         svg = build_experience_timeline_svg(entries, logos, font_urls=fonts)
         ET.fromstring(svg)
 
-        assert 'viewBox="0 0 800 315"' in svg
+        assert 'viewBox="0 0 800 123"' in svg
         assert "FONT600=" in svg
         assert 'clipPath id="clip-iso_logo"' in svg
         assert '<line x1="19" y1="49" x2="19" y2="67" stroke="#45475a"' in svg
-        assert ">CURRENT</text>" in svg
+        assert "CURRENT" not in svg
         assert "Chemical Biology &amp; Materials" in svg
         assert 'fill="#8A0051"' in svg
+
+    def test_build_experience_timeline_svg_renders_nested_subladder_for_previous_roles(
+        self,
+    ) -> None:
+        """Verifies multi-role institutions render an indented sub-ladder and shift downstream rows."""
+        entries = [
+            ExperienceEntrySpec(
+                institution="Isomorphic Labs",
+                role="Senior Research Investigator",
+                department="Discovery",
+                logo_stem="iso_logo",
+                is_current=True,
+                previous_roles=(
+                    ExperienceRoleSpec(
+                        role="Research Investigator",
+                        department="Exploratory Sciences",
+                    ),
+                ),
+            ),
+            ExperienceEntrySpec(
+                institution="AstraZeneca",
+                role="Senior Scientist",
+                department="Oncology Targeted Delivery",
+                logo_stem="az_logo",
+                background_color="#8A0051",
+            ),
+        ]
+        logos = {"iso_logo": "iVBORw0KGgo=", "az_logo": "QUJDRA=="}
+
+        svg = build_experience_timeline_svg(entries, logos)
+        ET.fromstring(svg)
+
+        assert 'viewBox="0 0 800 151"' in svg
+        assert '<line x1="19" y1="49" x2="19" y2="95" stroke="#45475a"' in svg
+        assert '<circle cx="57" cy="38.5" r="3.2" fill="#a6e3a1"/>' in svg
+        assert '<circle cx="57" cy="64.5" r="3" fill="none" stroke="#6c7086" stroke-width="1.6"/>' in svg
+        assert '<line x1="57" y1="44.2" x2="57" y2="59" stroke="#45475a"' in svg
+        assert 'x="70" y="43"' in svg
+        assert "Senior Research Investigator" in svg
+        assert "Discovery" in svg
+        assert 'x="70" y="69"' in svg
+        assert "Research Investigator" in svg
+        assert "Exploratory Sciences" in svg
+        assert 'y="100" width="36" height="36"' in svg
+
+    def test_build_experience_timeline_svg_multi_role_last_entry_uses_blue_dot_when_not_current(
+        self,
+    ) -> None:
+        """Verifies non-current multi-role entries use blue active dots and expand SVG height."""
+        entries = [
+            ExperienceEntrySpec(
+                institution="AstraZeneca",
+                role="Principal Scientist",
+                department="Oncology",
+                logo_stem="az_logo",
+                background_color="#8A0051",
+                is_current=False,
+                previous_roles=(
+                    ExperienceRoleSpec(
+                        role="Senior Scientist",
+                        department="Targeted Delivery",
+                    ),
+                ),
+            )
+        ]
+        svg = build_experience_timeline_svg(entries, {"az_logo": "iVBORw0KGgo="})
+        ET.fromstring(svg)
+        assert 'fill="#89b4fa"/>' in svg
+        assert 'viewBox="0 0 800 88"' in svg
 
     def test_build_experience_timeline_svg_without_fonts_or_clipped_logos(self) -> None:
         """Verifies timeline SVG omits `<style>` and `<defs>` when not needed."""
@@ -320,7 +391,7 @@ class TestExtractorsAndExperienceTimelineSvg:
         )
         ET.fromstring(svg)
 
-        assert 'viewBox="0 0 800 154"' in svg
+        assert 'viewBox="0 0 800 66"' in svg
         assert 'y="34"' in svg
         assert "Programming &amp; Ecosystem" in svg
         assert 'fill="#cba6f7" stroke="#cba6f7"' in svg
@@ -332,6 +403,32 @@ class TestExtractorsAndExperienceTimelineSvg:
         decoded_icon = base64.b64decode(embedded_b64).decode("utf-8")
         assert 'fill="#1e1e2e"' in decoded_icon
         assert "#cba6f7" not in decoded_icon
+
+    def test_build_technical_toolkit_svg_renders_untitled_balanced_rows(self) -> None:
+        """Verifies untitled toolkit rows omit headers and stack with tight vertical spacing."""
+        obsidian = BadgeSpec(
+            name="Obsidian", stroke_color=CATPPUCCIN_MAUVE, logo_slug="obsidian"
+        )
+        pymol = BadgeSpec(
+            name="PyMOL", stroke_color=CATPPUCCIN_PINK, logo_slug="moleculer"
+        )
+        categories = (
+            ToolkitCategorySpec(badges=(obsidian,)),
+            ToolkitCategorySpec(badges=(pymol,)),
+        )
+        raw_icon = base64.b64encode(
+            b'<svg fill="#cba6f7"><path d="M0 0"/></svg>'
+        ).decode("utf-8")
+        svg = build_technical_toolkit_svg(
+            categories, {"Obsidian": raw_icon, "PyMOL": raw_icon}
+        )
+        ET.fromstring(svg)
+
+        assert 'viewBox="0 0 800 74"' in svg
+        assert 'y="4"' in svg
+        assert 'y="42"' in svg
+        assert 'fill="#f5c2e7" stroke="#f5c2e7"' in svg
+        assert 'font-size="15.5"' not in svg
 
     @pytest.mark.parametrize(
         ("categories", "icon_map", "match_msg"),

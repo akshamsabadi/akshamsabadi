@@ -38,17 +38,14 @@ I operate at the intersection of **peptide/protein engineering** and **AI-driven
 
 ---
 
-### <img src="assets/title_graphs.svg" alt="✦ Aesthetic Data Vis. & Graphics" />
+### <img src="assets/title_graphs.svg" alt="✦ Data Visualisation & UI" />
 
-In addition to research, I have a mild obsession with data visualisation & graphic design. I intend to use this space to share code for generating aesthetic graphs and provide vector-format representations of my favourite biotherapeutic modalities in a personally-designed aesthetic.
+In addition to research, I have a mild obsession with data visualisation & UI design. Please find here some tools I have explored creating:
 
 <br>
 <ul>
   <li><b><a href="https://akshamsabadi.github.io/bioassay-LOD-fitter/">Bioassay LOD Fitter (v0.9.0)</a></b> (<a href="https://github.com/akshamsabadi/bioassay-LOD-fitter">Source Code</a>)</li>
 </ul>
-<br>
-
-*(More repositories and visuals coming soon...)*
 
 ---
 

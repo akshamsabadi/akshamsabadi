@@ -23,7 +23,9 @@ from scripts.asset_generator import (
 from scripts.models import (
     BadgeSpec,
     CATPPUCCIN_MAUVE,
+    CATPPUCCIN_PINK,
     ExperienceEntrySpec,
+    ExperienceRoleSpec,
     LogoSpec,
     TitleSpec,
     ToolkitCategorySpec,
@@ -48,11 +50,32 @@ class TestCanonicalSpecs:
         assert "Jupyter" not in badge_names
 
     def test_default_title_logo_and_experience_specs_are_non_empty(self) -> None:
-        """Verifies default title, institution logo, and experience specs are populated."""
+        """Verifies default title, institution logo, experience, and toolkit specs."""
         assert len(DEFAULT_TITLE_SPECS) == 6
+        graphs_title = next(t for t in DEFAULT_TITLE_SPECS if t.name == "title_graphs")
+        assert graphs_title.text == "✦ Data Visualisation & UI"
         assert len(DEFAULT_LOGO_SPECS) == 5
         assert len(DEFAULT_EXPERIENCE_SPECS) == 5
-        assert DEFAULT_EXPERIENCE_SPECS[0].is_current is True
+        iso_entry = DEFAULT_EXPERIENCE_SPECS[0]
+        assert iso_entry.is_current is True
+        assert iso_entry.role == "Senior Research Investigator"
+        assert iso_entry.department == "Discovery"
+        assert iso_entry.previous_roles == (
+            ExperienceRoleSpec(
+                role="Research Investigator",
+                department="Exploratory Sciences",
+            ),
+        )
+
+        assert len(DEFAULT_TOOLKIT_CATEGORIES) == 2
+        assert all(cat.title is None for cat in DEFAULT_TOOLKIT_CATEGORIES)
+        assert [len(cat.badges) for cat in DEFAULT_TOOLKIT_CATEGORIES] == [4, 4]
+        toolkit_badges = [
+            badge for cat in DEFAULT_TOOLKIT_CATEGORIES for badge in cat.badges
+        ]
+        assert len({badge.normalized_stroke_color for badge in toolkit_badges}) == 8
+        pymol_badge = next(b for b in toolkit_badges if b.name == "PyMOL")
+        assert pymol_badge.normalized_stroke_color == CATPPUCCIN_PINK
 
 
 class TestAssetGenerationCommands:
@@ -132,15 +155,28 @@ class TestAssetGenerationCommands:
         )
         entry = ExperienceEntrySpec(
             institution="Isomorphic Labs",
-            role="Research Investigator",
-            department="Exploratory Sciences",
+            role="Senior Research Investigator",
+            department="Discovery",
             logo_stem="iso_logo",
             is_current=True,
+            previous_roles=(
+                ExperienceRoleSpec(
+                    role="Research Investigator",
+                    department="Exploratory Sciences",
+                ),
+            ),
         )
         out_path = generate_experience_svg(tmp_path, entries=(entry,))
         assert out_path.exists()
         assert out_path.name == "experience_timeline.svg"
-        assert "Isomorphic Labs" in out_path.read_text(encoding="utf-8")
+        content = out_path.read_text(encoding="utf-8")
+        assert "Isomorphic Labs" in content
+        assert "Senior Research Investigator" in content
+        assert "Discovery" in content
+        assert "Research Investigator" in content
+        assert "Exploratory Sciences" in content
+        fetched_urls = [call.args[0] for call in mock_fetch_text.call_args_list]
+        assert all("Exploratory" in url and "Discovery" in url for url in fetched_urls)
 
     def test_generate_experience_svg_missing_logo_raises_file_not_found(
         self, tmp_path: Path
@@ -177,9 +213,7 @@ class TestAssetGenerationCommands:
             stroke_color=CATPPUCCIN_MAUVE,
             custom_logo_svg=ANTIGRAVITY_ICON_SVG,
         )
-        category = ToolkitCategorySpec(
-            title="Programming & Ecosystem", badges=(obsidian, antigravity)
-        )
+        category = ToolkitCategorySpec(badges=(obsidian, antigravity))
         out_path = generate_technical_toolkit_svg(
             tmp_path, categories=(category,)
         )
@@ -188,6 +222,7 @@ class TestAssetGenerationCommands:
         content = out_path.read_text(encoding="utf-8")
         assert "OBSIDIAN" in content
         assert "ANTIGRAVITY" in content
+        assert "Programming &amp; Ecosystem" not in content
 
     def test_generate_technical_toolkit_svg_missing_badge_raises_file_not_found(
         self, tmp_path: Path

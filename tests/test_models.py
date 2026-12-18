@@ -10,6 +10,7 @@ from scripts.models import (
     CATPPUCCIN_BLUE,
     CATPPUCCIN_MAUVE,
     ExperienceEntrySpec,
+    ExperienceRoleSpec,
     LogoSpec,
     Publication,
     TitleSpec,
@@ -21,8 +22,8 @@ class TestPackageMetadata:
     """Tests for package-level version and metadata."""
 
     def test_version_matches_expected_semver(self) -> None:
-        """Verifies the package version is set to 0.9.4."""
-        assert __version__ == "0.9.4"
+        """Verifies the package version is set to 0.9.5."""
+        assert __version__ == "0.9.5"
 
 
 class TestTitleSpec:
@@ -238,15 +239,19 @@ class TestToolkitCategorySpec:
     """Tests for `ToolkitCategorySpec` normal, edge, and failure behaviors."""
 
     def test_valid_toolkit_category_spec(self) -> None:
-        """Verifies `ToolkitCategorySpec` stores title and badges tuple."""
+        """Verifies `ToolkitCategorySpec` stores optional title and badges tuple."""
         badge = BadgeSpec(
             name="Obsidian", stroke_color=CATPPUCCIN_MAUVE, logo_slug="obsidian"
         )
-        category = ToolkitCategorySpec(
+        titled = ToolkitCategorySpec(
             title="Programming & Ecosystem", badges=(badge,)
         )
-        assert category.title == "Programming & Ecosystem"
-        assert category.badges == (badge,)
+        assert titled.title == "Programming & Ecosystem"
+        assert titled.badges == (badge,)
+
+        untitled = ToolkitCategorySpec(badges=(badge,))
+        assert untitled.title is None
+        assert untitled.badges == (badge,)
 
     @pytest.mark.parametrize(
         ("title", "badges", "match_msg"),
@@ -329,21 +334,60 @@ class TestLogoSpec:
             LogoSpec(**kwargs)  # type: ignore[arg-type]
 
 
+class TestExperienceRoleSpec:
+    """Tests for `ExperienceRoleSpec` normal and failure behaviors."""
+
+    def test_valid_experience_role_spec(self) -> None:
+        """Verifies `ExperienceRoleSpec` stores role and department."""
+        spec = ExperienceRoleSpec(
+            role="Research Investigator",
+            department="Exploratory Sciences",
+        )
+        assert spec.role == "Research Investigator"
+        assert spec.department == "Exploratory Sciences"
+
+    @pytest.mark.parametrize(
+        ("role", "department", "match_msg"),
+        [
+            ("   ", "Discovery", "ExperienceRoleSpec.role must not be empty"),
+            ("Senior Research Investigator", "", "ExperienceRoleSpec.department must not be empty"),
+        ],
+    )
+    def test_invalid_experience_role_spec_raises_value_error(
+        self, role: str, department: str, match_msg: str
+    ) -> None:
+        """Verifies blank role or department raises `ValueError`."""
+        with pytest.raises(ValueError, match=match_msg):
+            ExperienceRoleSpec(role=role, department=department)
+
+
 class TestExperienceEntrySpec:
     """Tests for `ExperienceEntrySpec` normal, edge, and failure behaviors."""
 
     def test_valid_experience_entry_properties(self) -> None:
-        """Verifies `logo_filename` and `normalized_background_color`."""
-        current_entry = ExperienceEntrySpec(
-            institution="Isomorphic Labs",
+        """Verifies `logo_filename`, `normalized_background_color`, and `all_roles`."""
+        prior_role = ExperienceRoleSpec(
             role="Research Investigator",
             department="Exploratory Sciences",
+        )
+        current_entry = ExperienceEntrySpec(
+            institution="Isomorphic Labs",
+            role="Senior Research Investigator",
+            department="Discovery",
             logo_stem="iso_logo",
             is_current=True,
+            previous_roles=(prior_role,),
         )
         assert current_entry.logo_filename == "iso_logo.svg"
         assert current_entry.normalized_background_color is None
         assert current_entry.is_current is True
+        assert current_entry.all_roles == (
+            ExperienceRoleSpec(
+                role="Senior Research Investigator",
+                department="Discovery",
+            ),
+            prior_role,
+        )
 
         bg_entry = ExperienceEntrySpec(
             institution="AstraZeneca",
@@ -353,6 +397,7 @@ class TestExperienceEntrySpec:
             background_color="8A0051",
         )
         assert bg_entry.normalized_background_color == "#8A0051"
+        assert len(bg_entry.all_roles) == 1
 
     @pytest.mark.parametrize(
         ("kwargs", "match_msg"),

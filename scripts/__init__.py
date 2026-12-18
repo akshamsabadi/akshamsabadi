@@ -20,6 +20,7 @@ from scripts.asset_generator import (
 from scripts.models import (
     BadgeSpec,
     ExperienceEntrySpec,
+    ExperienceRoleSpec,
     LogoSpec,
     Publication,
     TitleSpec,
@@ -45,7 +46,7 @@ from scripts.svg_transforms import (
     inject_badge_border,
 )
 
-__version__: Final[str] = "0.9.4"
+__version__: Final[str] = "0.9.5"
 
 __all__: Final[list[str]] = [
     "__version__",
@@ -58,6 +59,7 @@ __all__: Final[list[str]] = [
     "DEFAULT_TOOLKIT_CATEGORIES",
     "EXPERIENCE_TIMELINE_FILENAME",
     "ExperienceEntrySpec",
+    "ExperienceRoleSpec",
     "LogoSpec",
     "Publication",
     "TECHNICAL_TOOLKIT_FILENAME",
