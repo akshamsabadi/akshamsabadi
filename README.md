@@ -14,11 +14,11 @@
 
 ### <img src="assets/title_about.svg" alt="✦ About Me" />
 
-Hey! I’m **André**, a chemical biologist who enjoys exploring important and challenging problems in biotherapeutic design. 
+Hey! I’m **André**, a chemical biologist who enjoys exploring the serious and important challenges in biotherapeutic design. 
 
-My foundational background is in organic chemistry, and an early fascination of mine was to utilise this to address significant challenges in biology, which in itself, is the most complex and important expression of chemistry.
+My foundational background is in chemistry, and a personal fascination of mine is to utilise this to address significant challenges in biology, which in itself, is the most complex and important expression of chemistry.
 
-I operate at the intersection of **peptide/protein engineering** and **AI-driven drug discovery**. My expertise spans bioconjugation, organic/polymer synthesis, and biomedical engineering, all focused on developing next-generation therapeutics and diagnostics. My central tenet is that an interdisciplinary approach, paired with state-of-the-art tools & resources, is the most effective way to overcome the longstanding challenges in biomedical research.
+I operate at the intersection of **peptide/protein engineering** and **AI-driven drug discovery**. My expertise spans bioconjugation, organic/polymer synthesis, and biomedical engineering, all focused on developing the next generation of therapeutics and diagnostics. My core ethic is that a transdisciplinary approach, paired with frontier tools, is the most effective way to overcome the longstanding challenges in biomedical research.
 
 ---
 
